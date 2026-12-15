@@ -2,7 +2,7 @@
 title: Relayable Vouches for Restricted ecRecover
 description: Lets any caller set EIP-8151 vouches on an account that has authorized them under its own scheme.
 author: Morteza Shojaei (@mortezashojaei)
-discussions-to: https://ethereum-magicians.org/t/TBD
+discussions-to: https://ethereum-magicians.org/t/erc-relayable-vouches-for-restricted-ecrecover/30788
 status: Draft
 type: Standards Track
 category: ERC
