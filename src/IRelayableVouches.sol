@@ -18,7 +18,8 @@ interface IRelayableVouches {
     /// @param vouches The ecRecover inputs to vouch for. Each `v` must be 27 or 28.
     /// @param deadline The last timestamp at which `authorization` is valid.
     /// @param authorization The account's authorization over `vouchAuthorizationHash(vouches, deadline)`,
-    /// in a scheme the account defines. Ignored when the caller is the account itself.
+    /// in a scheme the account defines. The account may ignore it when the caller is the account
+    /// itself, subject to the specification's rules on restricted execution rights.
     function vouch(Vouch[] calldata vouches, uint256 deadline, bytes calldata authorization) external;
 
     /// @notice Returns whether the account currently vouches for this exact input.

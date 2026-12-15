@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IRelayableVouches} from "../src/IRelayableVouches.sol";
 import {RelayableVouches} from "../src/RelayableVouches.sol";
-import {ExampleAccount} from "./mocks/ExampleAccount.sol";
+import {ExampleAccount, SelfVouchingAccount} from "./mocks/ExampleAccount.sol";
 
 contract SlotHarness is ExampleAccount {
     constructor() ExampleAccount(address(1)) {}
@@ -228,22 +228,50 @@ contract RelayableVouchesTest is Test {
     // -----------------------------------------------------------------------------------------
     // The account's own calls
 
-    function test_SelfCallNeedsNoAuthorization() public {
+    function test_SelfCallNeedsAuthorizationByDefault() public {
         IRelayableVouches.Vouch[] memory vouches = _vouches();
 
         vm.prank(address(account));
-        account.vouch(vouches, 0, "");
-
-        assertTrue(_isVouched(account, vouches[0]));
-        assertTrue(_isVouched(account, vouches[1]));
+        vm.expectRevert(RelayableVouches.InvalidVouchAuthorization.selector);
+        account.vouch(vouches, block.timestamp + 60, "");
     }
 
-    function test_SelfCallStillChecksV() public {
+    function test_SelfCallWithAuthorizationByDefault() public {
+        IRelayableVouches.Vouch[] memory vouches = _vouches();
+        uint256 deadline = block.timestamp + 60;
+        bytes memory authorization = _authorize(account, vouches, deadline, authorizerKey);
+
+        vm.prank(address(account));
+        account.vouch(vouches, deadline, authorization);
+        assertTrue(_isVouched(account, vouches[0]));
+    }
+
+    function test_OptInSelfCallNeedsNoAuthorization() public {
+        SelfVouchingAccount selfVouching = new SelfVouchingAccount(vm.addr(authorizerKey));
+        IRelayableVouches.Vouch[] memory vouches = _vouches();
+
+        vm.prank(address(selfVouching));
+        selfVouching.vouch(vouches, 0, "");
+
+        assertTrue(selfVouching.isVouched(vouches[0].hash, vouches[0].v, vouches[0].r, vouches[0].s));
+        assertTrue(selfVouching.isVouched(vouches[1].hash, vouches[1].v, vouches[1].r, vouches[1].s));
+    }
+
+    function test_OptInStillChecksOtherCallers() public {
+        SelfVouchingAccount selfVouching = new SelfVouchingAccount(vm.addr(authorizerKey));
+
+        vm.prank(relayer);
+        vm.expectRevert(RelayableVouches.InvalidVouchAuthorization.selector);
+        selfVouching.vouch(_vouches(), block.timestamp + 60, "");
+    }
+
+    function test_OptInSelfCallStillChecksV() public {
+        SelfVouchingAccount selfVouching = new SelfVouchingAccount(vm.addr(authorizerKey));
         IRelayableVouches.Vouch[] memory vouches = _vouches();
         vouches[1].v = 1;
 
-        vm.prank(address(account));
+        vm.prank(address(selfVouching));
         vm.expectRevert(abi.encodeWithSelector(RelayableVouches.InvalidVouchV.selector, uint8(1)));
-        account.vouch(vouches, 0, "");
+        selfVouching.vouch(vouches, 0, "");
     }
 }

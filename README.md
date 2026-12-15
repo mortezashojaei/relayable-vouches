@@ -22,6 +22,10 @@ deadline. It then writes the EIP-8151 vouch slot for each input. The vouches las
 the transaction (or EIP-8141 frame), so the relayer can call `permit`, `receiveWithAuthorization`
 and similar functions directly, keeping itself as the caller.
 
+The account's own calls to `vouch` go through the same checks unless the account opts out by
+overriding `_selfCallsSkipVouchAuthorization`, which it should do only if no session key, module or
+executor can make it call itself.
+
 ## Tests
 
 Requires [Foundry](https://getfoundry.sh) and Node.js 20 or later.
@@ -33,7 +37,7 @@ forge test
 ```
 
 The unit tests cover the ERC test vectors, authorization, binding to the inputs, account, chain and
-deadline, `v` validation, the account's own calls, and ERC-165. The local EVM does not implement
+deadline, `v` validation, the account's own calls in both modes, and ERC-165. The local EVM does not implement
 EIP-8151, so the effect on `ecrecover` is tested on a devnet that does:
 
 ```bash

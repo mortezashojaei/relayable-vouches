@@ -26,3 +26,14 @@ contract ExampleAccount is RelayableVouches {
         return err == ECDSA.RecoverError.NoError && signer == authorizer;
     }
 }
+
+/// @title SelfVouchingAccount
+/// @notice ExampleAccount that lets its own calls to `vouch` skip authorization. For tests only:
+/// it grants no restricted execution rights, so no other party can make it call itself.
+contract SelfVouchingAccount is ExampleAccount {
+    constructor(address authorizer_) ExampleAccount(authorizer_) {}
+
+    function _selfCallsSkipVouchAuthorization() internal pure override returns (bool) {
+        return true;
+    }
+}

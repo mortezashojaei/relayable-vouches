@@ -4,9 +4,9 @@
 |---|---|
 | RPC | https://rpc.hegota-devnet-0.ethpandaops.io |
 | Chain id | 705632405 |
-| Client | `erigon/3.10.0-dev-d9af3c5e/linux-amd64/go1.27.5` |
-| Block | 4410 |
-| Run at | 2026-12-15T02:04:23.824Z |
+| Client | `erigon/3.10.0-dev-5b0d880c/linux-amd64/go1.27.5` |
+| Block | 10021 |
+| Run at | 2026-12-15T20:49:57.697Z |
 
 The payer (`0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`) holds `0xef0101 || ExampleAccount`. Each case is one transaction
 from the relayer (`0x70997970C51812dc3A010C7d01b50e0d17dc79C8`) that runs the listed calls through a batch contract.
