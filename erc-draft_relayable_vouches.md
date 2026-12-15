@@ -12,7 +12,7 @@ requires: 165, 712, 1153, 8141, 8151
 
 ## Abstract
 
-[EIP-8151](./eip-8151.md) makes `ecRecover` return empty output for an account whose code is neither empty nor an [EIP-7702](./eip-7702.md) delegation indicator, unless the account vouches for that exact input by writing a slot in its own transient storage. Only the account's code can write that slot. This ERC defines a standard function through which any caller, typically a relayer, can ask an account to set such vouches. The account sets them only after checking its own authorization over the exact inputs and a deadline. The vouches last until the end of the transaction, or of the current frame in an [EIP-8141](./eip-8141.md) frame transaction, so the relayer can then call contracts that verify signatures with `ecRecover` only, such as OpenZeppelin's [ERC-2612](./eip-2612.md) `permit` and [ERC-3009](./eip-3009.md) tokens without an [ERC-1271](./eip-1271.md) path.
+[EIP-8151](./eip-8151.md) makes `ecRecover` return empty output for an account whose code is neither empty nor an [EIP-7702](./eip-7702.md) delegation indicator, unless the account vouches for that exact input by writing a slot in its own transient storage. Only the account's code can write that slot. This ERC defines a standard function through which any caller, typically a relayer, can ask an account to set such vouches. The account sets them only after checking its own authorization over the exact inputs and a deadline. The vouches are meant to last until the end of the transaction, or of the current frame in an [EIP-8141](./eip-8141.md) frame transaction, so the relayer can then call contracts that verify signatures with `ecRecover` only, such as [ERC-2612](./eip-2612.md) `permit` and [ERC-3009](./eip-3009.md) implementations without an [ERC-1271](./eip-1271.md) path.
 
 ## Motivation
 
@@ -51,7 +51,7 @@ interface IRelayableVouches {
 
 The account authorizes the [EIP-712](./eip-712.md) typed data below. `vouchAuthorizationHash` MUST return its digest.
 
-- Domain: `name` is `"RelayableVouches"`, `version` is `"1"`, `chainId` is the current chain id, and `verifyingContract` is the account's address. No `salt`.
+- Domain: `name` is `"RelayableVouches"`, `version` is `"1"`, `chainId` is the current chain id, and `verifyingContract` is the account's address. No `salt`. The domain MUST be computed with the account's address as observed at call time (`address(this)` in delegated code), not the address of the delegate implementation.
 - Types:
 
 ```
@@ -70,7 +70,7 @@ When `vouch` is called by any address other than the account itself, the account
 
 When `vouch` is called by the account itself, the account MAY skip both checks.
 
-For every element of `vouches`, in either case, the account MUST revert if `v` is neither 27 nor 28. Otherwise it MUST write a non-zero value to the transient storage ([EIP-1153](./eip-1153.md)) slot that EIP-8151 defines for that input:
+For every element of `vouches`, in either case, the account MUST revert if `v` is neither 27 nor 28. Otherwise it MUST write a non-zero value, in its own transient storage ([EIP-1153](./eip-1153.md)), to the slot that EIP-8151 defines for that input:
 
 ```
 slot = keccak256(VOUCH_PREFIX || hash || uint256(v) || r || s)
@@ -79,7 +79,7 @@ VOUCH_PREFIX = keccak256("EIP-8151 vouch")
 
 where `||` is byte concatenation and every operand is 32 bytes.
 
-The account MUST NOT clear these slots before the end of the transaction or, in an EIP-8141 frame transaction, the end of the frame, except as the result of a revert. An empty `vouches` array is valid and sets nothing.
+`vouch` MUST NOT clear, or arrange to clear, the slots it writes. The account SHOULD NOT clear a slot written by `vouch` before the end of the transaction or, in an EIP-8141 frame transaction, the end of the frame. An empty `vouches` array is valid and sets nothing.
 
 ### `isVouched`
 
@@ -89,22 +89,32 @@ The account MUST NOT clear these slots before the end of the transaction or, in 
 
 The account's authorization scheme MUST NOT accept signatures made with the secp256k1 key whose signatures are being vouched for.
 
+### Relayer flow
+
+This subsection is non-normative. A relayer that holds legacy signatures and an authorization for an account:
+
+1. checks that the account supports the interface through ERC-165;
+2. places `vouch` and every call that consumes the vouched signatures in one transaction or, in an EIP-8141 frame transaction, one frame;
+3. simulates them together before submitting. Verifying a legacy signature off chain with ECDSA recovery alone succeeds even though the consuming call reverts without the vouch.
+
 ## Rationale
 
 ### Vouches last for the transaction
 
-An alternative design scopes each vouch to a single call made by the account, for example a `vouchAndCall(hash, v, r, s, target, value, data)` that sets the vouch, calls `target` and clears it. That design does not cover relayed flows:
+An alternative design scopes each vouch to a single call made by the account, for example a `vouchAndCall(hash, v, r, s, target, value, data)` that sets the vouch, calls `target` and clears it. That design does not cover relayed flows in which someone other than the account must be the caller:
 
-- Many contracts that recover a signature also check the caller. ERC-3009 `receiveWithAuthorization` requires the caller to be the payee. A call made through the account has the account as caller, so the relayer or payee cannot complete it.
-- Signatures are commonly consumed by a contract other than the one first called, for example a token's `permit` called from a router during a swap. The signer does not choose that context when signing.
+- ERC-3009 `receiveWithAuthorization` requires the caller to be the payee. A call made through the account has the account as caller, so the payee cannot complete it.
+- A solver or settlement contract that consumes the user's signature does so as the caller, often several calls deep. The signer does not choose that context when signing.
 
 ECDSA signatures can be used in any call and any transaction, and applications rely on that. A vouch that lasts for the transaction keeps that property within the transaction while still binding to one exact input. The lifetime is the one EIP-8151 already gives transient storage, so nothing beyond the write is required of the account.
 
-### Any caller, the account's own authorization
+EIP-8151 recommends that an account clear a vouch after the call it was meant for. That fits vouches an account sets for its own calls, where it knows which call consumes the signature. In a relayed flow the account does not know which call will consume it, so this ERC relies on the transaction lifetime instead, and only recommends against clearing early.
 
-The relayer, not the account, sends the transaction, so `vouch` must accept calls from any address. The account still decides: it sets vouches only for inputs it has authorized. Leaving the authorization scheme to the account lets accounts use any post-quantum scheme, a multisig of keys, or, in a frame transaction, a check of a proof frame claim, without changing this interface.
+### Callers and authorization
 
-The account's own calls skip the authorization check because the account has already authorized the operation in which they are made.
+The relayer, not the account, sends the transaction, so `vouch` must accept calls from any address. The account still decides: it sets vouches only for inputs it has authorized. Leaving the authorization scheme to the account lets accounts use any post-quantum scheme, a multisig of keys, or, in a frame transaction, a `HASCLAIM` check against a `PROOF` frame of the same transaction, without changing this interface.
+
+The account's own calls may skip the authorization check, because an account that has authorized an operation can already write its own transient storage directly. The intended self path in a frame transaction is a `SENDER` frame, whose caller is the account. See Security Considerations for accounts that grant restricted execution rights.
 
 ### The message binds the exact inputs, the account, the chain and a deadline
 
@@ -126,7 +136,23 @@ Contracts that check signatures with ERC-1271 already work for a migrated accoun
 
 This ERC adds an interface to accounts and changes nothing for existing contracts. Contracts that verify signatures with `ecRecover` need no change: they recover the account's address while a vouch is set.
 
-Vouches have effect only while the `ecRecover` precompile exists. If secp256k1 signatures are retired and the precompile is removed, as proposed in [EIP-8425](./eip-8425.md), `vouch` remains callable but no longer restores any recovery.
+For an account that passes the EIP-8151 code check (empty code or an EIP-7702 delegation indicator), `ecRecover` already returns its address, and a vouch has no effect. Vouches have effect only while the `ecRecover` precompile exists. If secp256k1 signatures are retired and the precompile is removed, as proposed in [EIP-8425](./eip-8425.md), `vouch` remains callable but no longer restores any recovery.
+
+## Test Cases
+
+Account `0x00000000000000000000000000000000000aCC01`, chain id `1`, deadline `1800000060`, and two vouches:
+
+| | `hash` | `v` | `r` | `s` |
+|---|---|---|---|---|
+| 0 | `keccak256("permit digest")` = `0xf6646dbd0d38b77c8050fa08415bd69cfe361f4f92db23f4db4febbf3c5e0ab3` | 27 | `0x00…01` | `0x00…02` |
+| 1 | `keccak256("order digest")` | 28 | `0x00…03` | `0x00…04` |
+
+| Value | Result |
+|---|---|
+| Domain separator | `0xc7968e9e915cabe3f0b801250c0f1d27b42a9ec84d5f6a63ac641163d462f54b` |
+| `VouchAuthorization` struct hash | `0xe026e52cecfd3c0ad9f087af92cd821ff2aaa0d8065b4e6075c55ade9fa28cc1` |
+| `vouchAuthorizationHash` | `0xc8ca30b624fe162c5e65e481d6e9ecfdd8eb38d0a4d417b956ae7c6efcda0b77` |
+| EIP-8151 slot of vouch 0 | `0x4e51952d672fa0a6fec2f14abaf01e8fb0f10baa88fbe03e8d581bf714bf1d41` |
 
 ## Reference Implementation
 
@@ -198,9 +224,17 @@ abstract contract RelayableVouches is IRelayableVouches {
 
 ## Security Considerations
 
-### The authorization is the security
+### Strength of the authorization scheme
 
 Once secp256k1 can be broken, the vouched ECDSA signature proves nothing: anyone who derives the old key can produce signatures that recover the account's address. The account's authorization is then the only thing standing between an attacker and every `ecRecover`-only contract that holds the account's assets or rights. It must use a scheme that does not rely on secp256k1, and it must never accept a signature from the account's old key.
+
+### What an authorization grants
+
+An authorization grants everything the vouched signatures grant, and its message shows only their hashes. Wallets SHOULD authorize a vouch only for signatures whose signed message they produced and displayed to the user. The authorization scheme SHOULD be domain-separated from the account's ERC-1271 signing and any other signing, so that no signature made for another purpose is a valid authorization.
+
+### Restricted execution rights
+
+Any party that can make the account call itself can set vouches without an authorization. Session keys, modules, executors and guardians often can make the account call any target. Accounts that grant restricted execution rights MUST prevent those rights from reaching `vouch`, or MUST NOT skip the checks for self-calls.
 
 ### A vouch can be consumed by anyone in the same transaction
 
@@ -208,7 +242,7 @@ While a vouch is set, any contract called later in the same transaction (or fram
 
 ### Authorizations can be observed and reused
 
-An authorization in a pending transaction is public, and anyone can submit it in their own transaction before its deadline. Because it only vouches for signatures the account has already approved, this gives an observer no more than the signatures themselves already would. Accounts should still choose short deadlines.
+An authorization in a pending transaction is public, and anyone can submit it in their own transaction before its deadline. Because it only vouches for signatures the account has already approved, this gives an observer no more than the signatures themselves already would. An observer can front-run the relayer, consume a `permit` first and make the relayer's transaction revert, which is the same griefing that exists for permits today. Accounts should choose short deadlines.
 
 ### Legacy keys
 

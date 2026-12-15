@@ -32,9 +32,9 @@ cd relayable-vouches
 forge test
 ```
 
-The unit tests cover authorization, binding to the inputs, account, chain and deadline, `v`
-validation, the account's own calls, and ERC-165. The local EVM does not implement EIP-8151, so the
-effect on `ecrecover` is tested on a devnet that does:
+The unit tests cover the ERC test vectors, authorization, binding to the inputs, account, chain and
+deadline, `v` validation, the account's own calls, and ERC-165. The local EVM does not implement
+EIP-8151, so the effect on `ecrecover` is tested on a devnet that does:
 
 ```bash
 npm install

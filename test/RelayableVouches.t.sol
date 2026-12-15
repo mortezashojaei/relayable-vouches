@@ -6,6 +6,14 @@ import {IRelayableVouches} from "../src/IRelayableVouches.sol";
 import {RelayableVouches} from "../src/RelayableVouches.sol";
 import {ExampleAccount} from "./mocks/ExampleAccount.sol";
 
+contract SlotHarness is ExampleAccount {
+    constructor() ExampleAccount(address(1)) {}
+
+    function slot(bytes32 hash, uint8 v, bytes32 r, bytes32 s) external pure returns (bytes32) {
+        return _vouchSlot(hash, v, r, s);
+    }
+}
+
 contract RelayableVouchesTest is Test {
     ExampleAccount internal account;
     ExampleAccount internal otherAccount;
@@ -55,6 +63,26 @@ contract RelayableVouchesTest is Test {
         assertTrue(account.supportsInterface(type(IRelayableVouches).interfaceId));
         assertTrue(account.supportsInterface(0x01ffc9a7));
         assertFalse(account.supportsInterface(0xffffffff));
+    }
+
+    // Test vectors from the ERC's Test Cases section, computed independently with viem.
+    function test_AuthorizationHashMatchesTestVector() public {
+        address vectorAccount = 0x00000000000000000000000000000000000aCC01;
+        vm.etch(vectorAccount, address(account).code);
+        vm.chainId(1);
+        assertEq(
+            ExampleAccount(vectorAccount).vouchAuthorizationHash(_vouches(), 1_800_000_060),
+            0xc8ca30b624fe162c5e65e481d6e9ecfdd8eb38d0a4d417b956ae7c6efcda0b77
+        );
+    }
+
+    function test_VouchSlotMatchesTestVector() public {
+        SlotHarness harness = new SlotHarness();
+        IRelayableVouches.Vouch memory x = _vouches()[0];
+        assertEq(x.hash, 0xf6646dbd0d38b77c8050fa08415bd69cfe361f4f92db23f4db4febbf3c5e0ab3);
+        assertEq(
+            harness.slot(x.hash, x.v, x.r, x.s), 0x4e51952d672fa0a6fec2f14abaf01e8fb0f10baa88fbe03e8d581bf714bf1d41
+        );
     }
 
     function test_InterfaceIdIsXorOfSelectors() public pure {

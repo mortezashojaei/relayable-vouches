@@ -12,8 +12,9 @@ interface IRelayableVouches {
         bytes32 s;
     }
 
-    /// @notice Sets an EIP-8151 vouch for each input in `vouches`. The vouches last until the end
-    /// of the current transaction, or of the current frame in an EIP-8141 frame transaction.
+    /// @notice Sets an EIP-8151 vouch for each input in `vouches`. The vouches are meant to last
+    /// until the end of the current transaction, or of the current frame in an EIP-8141 frame
+    /// transaction. `vouch` does not clear them.
     /// @param vouches The ecRecover inputs to vouch for. Each `v` must be 27 or 28.
     /// @param deadline The last timestamp at which `authorization` is valid.
     /// @param authorization The account's authorization over `vouchAuthorizationHash(vouches, deadline)`,
