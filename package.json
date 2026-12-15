@@ -1,0 +1,18 @@
+{
+  "name": "relayable-vouches",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Draft ERC: relayable EIP-8151 vouches for restricted ecRecover",
+  "license": "CC0-1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "forge test",
+    "devnet": "forge build && node devnet/run.mjs"
+  },
+  "dependencies": {
+    "viem": "2.58.13"
+  }
+}
