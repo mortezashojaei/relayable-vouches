@@ -23,7 +23,12 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 
 const RPC = process.argv[2] ?? "https://rpc.hegota-devnet-0.ethpandaops.io";
-const client = createPublicClient({ transport: http(RPC) });
+// The public devnet RPC is a proxy over several clients. RPC_UPSTREAM (for example "*geth*")
+// pins every request to one client through the proxy's X-ERPC-Use-Upstream header.
+const UPSTREAM = process.env.RPC_UPSTREAM;
+const client = createPublicClient({
+  transport: http(RPC, UPSTREAM ? { fetchOptions: { headers: { "X-ERPC-Use-Upstream": UPSTREAM } } } : {}),
+});
 
 // Public Foundry/Anvil development keys. Never use them for real funds.
 const payer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"); // legacy ECDSA key
