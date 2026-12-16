@@ -101,7 +101,10 @@ console.log(`devnet  ${RPC}\nchainId ${chainId}\nclient  ${clientVersion}\nblock
 
 const code = {
   account: await runtimeCode(
-    concat([ART.account.bytecode.object, encodeAbiParameters([{ type: "address" }], [authorizer.address])]),
+    concat([
+      ART.account.bytecode.object,
+      encodeAbiParameters([{ type: "address" }, { type: "bool" }], [authorizer.address, false]),
+    ]),
   ),
   permitToken: await runtimeCode(ART.permitToken.bytecode.object),
   receiveToken: await runtimeCode(ART.receiveToken.bytecode.object),

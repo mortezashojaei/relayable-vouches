@@ -68,7 +68,7 @@ When `vouch` is called by any address other than the account itself, the account
 - `block.timestamp` is greater than `deadline`;
 - `authorization` is not a valid authorization of `vouchAuthorizationHash(vouches, deadline)` under the account's scheme.
 
-When `vouch` is called by the account itself, the account MAY skip both checks, but only if no party other than the account's owner can make the account call itself. An account that grants restricted execution rights, for example to session keys, modules, executors or guardians, MUST either prevent those rights from reaching `vouch` or apply both checks to its own calls as well.
+When `vouch` is called by the account itself, the account MAY skip both checks, but only if no party other than the account's owner can make the account call itself. An account that grants restricted execution rights, for example to session keys, modules, executors or guardians, MUST either prevent those rights from reaching `vouch` or apply both checks to its own calls as well. This condition cannot be checked on chain, so whoever deploys the account's code asserts it. Code that can gain such rights later, for example by installing modules, MUST NOT skip the checks.
 
 For every element of `vouches`, in either case, the account MUST revert if `v` is neither 27 nor 28. Otherwise it MUST write a non-zero value, in its own transient storage ([EIP-1153](./eip-1153.md)), to the slot that EIP-8151 defines for that input:
 
@@ -115,7 +115,7 @@ EIP-8151 recommends that an account clear a vouch after the call it was meant fo
 
 The relayer, not the account, sends the transaction, so `vouch` must accept calls from any address. The account still decides: it sets vouches only for inputs it has authorized. Leaving the authorization scheme to the account lets accounts use any post-quantum scheme, a multisig of keys, or, in a frame transaction, a `HASCLAIM` check against a `PROOF` frame of the same transaction, without changing this interface.
 
-The account's own calls may skip the authorization check, because an account that has authorized an operation can already write its own transient storage directly. The intended self path in a frame transaction is a `SENDER` frame, whose caller is the account. The skip is conditional because a self-call is only as trustworthy as every party that can cause one. The reference implementation leaves it off unless the account opts in.
+The account's own calls may skip the authorization check, because an account that has authorized an operation can already write its own transient storage directly. The intended self path in a frame transaction is a `SENDER` frame, whose caller is the account. The skip is conditional because a self-call is only as trustworthy as every party that can cause one. The reference implementation fixes the choice in an immutable set when the delegate is deployed, off unless the deployer opts in, so an account cannot keep the skip after its code changes without a new deployment.
 
 ### The message binds the exact inputs, the account, the chain and a deadline
 
@@ -174,12 +174,20 @@ abstract contract RelayableVouches is IRelayableVouches {
         "VouchAuthorization(Vouch[] vouches,uint256 deadline)Vouch(bytes32 hash,uint8 v,bytes32 r,bytes32 s)"
     );
 
+    /// @dev Fixed at deployment. True only if no party with restricted execution rights can make
+    /// an account running this code call itself.
+    bool private immutable SELF_CALLS_SKIP_AUTHORIZATION;
+
     error VouchAuthorizationExpired(uint256 deadline);
     error InvalidVouchAuthorization();
     error InvalidVouchV(uint8 v);
 
+    constructor(bool selfCallsSkipAuthorization) {
+        SELF_CALLS_SKIP_AUTHORIZATION = selfCallsSkipAuthorization;
+    }
+
     function vouch(Vouch[] calldata vouches, uint256 deadline, bytes calldata authorization) external {
-        if (msg.sender != address(this) || !_selfCallsSkipVouchAuthorization()) {
+        if (msg.sender != address(this) || !SELF_CALLS_SKIP_AUTHORIZATION) {
             if (block.timestamp > deadline) revert VouchAuthorizationExpired(deadline);
             if (!_isValidVouchAuthorization(vouchAuthorizationHash(vouches, deadline), authorization)) {
                 revert InvalidVouchAuthorization();
@@ -220,12 +228,6 @@ abstract contract RelayableVouches is IRelayableVouches {
         return interfaceId == type(IRelayableVouches).interfaceId || interfaceId == 0x01ffc9a7;
     }
 
-    /// @dev Off by default. Return true only if no party with restricted execution rights can
-    /// make the account call itself.
-    function _selfCallsSkipVouchAuthorization() internal view virtual returns (bool) {
-        return false;
-    }
-
     /// @dev MUST use a scheme that does not rely on the account's secp256k1 key.
     function _isValidVouchAuthorization(bytes32 digest, bytes calldata authorization)
         internal
@@ -247,7 +249,7 @@ An authorization grants everything the vouched signatures grant, and its message
 
 ### Restricted execution rights
 
-If the account's own calls skip the authorization check, any party that can make the account call itself can set vouches. Session keys, modules, executors and guardians often can make the account call any target, which would make them full signers for every `ecRecover`-only contract. The Specification therefore makes the skip conditional, and the reference implementation leaves it off by default.
+If the account's own calls skip the authorization check, any party that can make the account call itself can set vouches. Session keys, modules, executors and guardians often can make the account call any target, which would make them full signers for every `ecRecover`-only contract. The Specification therefore makes the skip conditional, and the reference implementation leaves it off unless the delegate is deployed with it on.
 
 ### A vouch can be consumed by anyone in the same transaction
 

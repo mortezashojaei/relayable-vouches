@@ -4,10 +4,10 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IRelayableVouches} from "../src/IRelayableVouches.sol";
 import {RelayableVouches} from "../src/RelayableVouches.sol";
-import {ExampleAccount, SelfVouchingAccount} from "./mocks/ExampleAccount.sol";
+import {ExampleAccount} from "./mocks/ExampleAccount.sol";
 
 contract SlotHarness is ExampleAccount {
-    constructor() ExampleAccount(address(1)) {}
+    constructor() ExampleAccount(address(1), false) {}
 
     function slot(bytes32 hash, uint8 v, bytes32 r, bytes32 s) external pure returns (bytes32) {
         return _vouchSlot(hash, v, r, s);
@@ -23,8 +23,8 @@ contract RelayableVouchesTest is Test {
     address internal relayer = makeAddr("relayer");
 
     function setUp() public {
-        account = new ExampleAccount(vm.addr(authorizerKey));
-        otherAccount = new ExampleAccount(vm.addr(authorizerKey));
+        account = new ExampleAccount(vm.addr(authorizerKey), false);
+        otherAccount = new ExampleAccount(vm.addr(authorizerKey), false);
         vm.warp(1_800_000_000);
     }
 
@@ -54,9 +54,7 @@ contract RelayableVouchesTest is Test {
     // Constants
 
     function test_VouchPrefixMatchesEip8151() public pure {
-        assertEq(
-            keccak256("EIP-8151 vouch"), 0x0a49df071b52ad385cf3b868cfb9a22dcb15cf05316eb181a1c94a3b7ef68e19
-        );
+        assertEq(keccak256("EIP-8151 vouch"), 0x0a49df071b52ad385cf3b868cfb9a22dcb15cf05316eb181a1c94a3b7ef68e19);
     }
 
     function test_SupportsInterface() public view {
@@ -247,7 +245,7 @@ contract RelayableVouchesTest is Test {
     }
 
     function test_OptInSelfCallNeedsNoAuthorization() public {
-        SelfVouchingAccount selfVouching = new SelfVouchingAccount(vm.addr(authorizerKey));
+        ExampleAccount selfVouching = new ExampleAccount(vm.addr(authorizerKey), true);
         IRelayableVouches.Vouch[] memory vouches = _vouches();
 
         vm.prank(address(selfVouching));
@@ -258,7 +256,7 @@ contract RelayableVouchesTest is Test {
     }
 
     function test_OptInStillChecksOtherCallers() public {
-        SelfVouchingAccount selfVouching = new SelfVouchingAccount(vm.addr(authorizerKey));
+        ExampleAccount selfVouching = new ExampleAccount(vm.addr(authorizerKey), true);
 
         vm.prank(relayer);
         vm.expectRevert(RelayableVouches.InvalidVouchAuthorization.selector);
@@ -266,7 +264,7 @@ contract RelayableVouchesTest is Test {
     }
 
     function test_OptInSelfCallStillChecksV() public {
-        SelfVouchingAccount selfVouching = new SelfVouchingAccount(vm.addr(authorizerKey));
+        ExampleAccount selfVouching = new ExampleAccount(vm.addr(authorizerKey), true);
         IRelayableVouches.Vouch[] memory vouches = _vouches();
         vouches[1].v = 1;
 

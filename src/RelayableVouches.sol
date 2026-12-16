@@ -16,17 +16,28 @@ abstract contract RelayableVouches is IRelayableVouches {
     bytes32 internal constant VERSION_HASH = keccak256("1");
 
     bytes32 internal constant VOUCH_TYPEHASH = keccak256("Vouch(bytes32 hash,uint8 v,bytes32 r,bytes32 s)");
-    bytes32 internal constant VOUCH_AUTHORIZATION_TYPEHASH = keccak256(
-        "VouchAuthorization(Vouch[] vouches,uint256 deadline)Vouch(bytes32 hash,uint8 v,bytes32 r,bytes32 s)"
-    );
+    bytes32 internal constant VOUCH_AUTHORIZATION_TYPEHASH =
+        keccak256("VouchAuthorization(Vouch[] vouches,uint256 deadline)Vouch(bytes32 hash,uint8 v,bytes32 r,bytes32 s)");
+
+    /// @dev Whether the account's own calls to `vouch` skip the authorization and deadline
+    /// checks. Fixed when the delegate is deployed: the deployer asserts that no session key,
+    /// module or executor can make an account running this code call itself.
+    bool private immutable SELF_CALLS_SKIP_AUTHORIZATION;
 
     error VouchAuthorizationExpired(uint256 deadline);
     error InvalidVouchAuthorization();
     error InvalidVouchV(uint8 v);
 
+    /// @param selfCallsSkipAuthorization Pass true only if no party with restricted execution
+    /// rights can make an account running this code call itself. A delegate that can gain such
+    /// rights later, for example by installing modules, must pass false.
+    constructor(bool selfCallsSkipAuthorization) {
+        SELF_CALLS_SKIP_AUTHORIZATION = selfCallsSkipAuthorization;
+    }
+
     /// @inheritdoc IRelayableVouches
     function vouch(Vouch[] calldata vouches, uint256 deadline, bytes calldata authorization) external {
-        if (msg.sender != address(this) || !_selfCallsSkipVouchAuthorization()) {
+        if (msg.sender != address(this) || !SELF_CALLS_SKIP_AUTHORIZATION) {
             if (block.timestamp > deadline) revert VouchAuthorizationExpired(deadline);
             if (!_isValidVouchAuthorization(vouchAuthorizationHash(vouches, deadline), authorization)) {
                 revert InvalidVouchAuthorization();
@@ -72,13 +83,6 @@ abstract contract RelayableVouches is IRelayableVouches {
     /// @dev The EIP-8151 vouch slot for one exact ecRecover input.
     function _vouchSlot(bytes32 hash, uint8 v, bytes32 r, bytes32 s) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(VOUCH_PREFIX, hash, uint256(v), r, s));
-    }
-
-    /// @dev Returns whether the account's own calls to `vouch` may skip the authorization and
-    /// deadline checks. Off by default. Override to return true only if no party with restricted
-    /// execution rights (session keys, modules, executors) can make the account call itself.
-    function _selfCallsSkipVouchAuthorization() internal view virtual returns (bool) {
-        return false;
     }
 
     /// @dev Returns whether `authorization` is the account's valid authorization of `digest`.

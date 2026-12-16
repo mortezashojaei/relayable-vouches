@@ -22,9 +22,9 @@ deadline. It then writes the EIP-8151 vouch slot for each input. The vouches las
 the transaction (or EIP-8141 frame), so the relayer can call `permit`, `receiveWithAuthorization`
 and similar functions directly, keeping itself as the caller.
 
-The account's own calls to `vouch` go through the same checks unless the account opts out by
-overriding `_selfCallsSkipVouchAuthorization`, which it should do only if no session key, module or
-executor can make it call itself.
+The account's own calls to `vouch` go through the same checks unless the delegate is deployed with
+`selfCallsSkipAuthorization` set to true. The deployer should set it only if no session key, module
+or executor can make an account running that code call itself.
 
 ## Tests
 
